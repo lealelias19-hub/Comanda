@@ -71,6 +71,12 @@
     .resumo-tot b { display: block; font-size: 17px; color: #0f172a; }
     .pago { background: #dcfce7; color: #166534; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; white-space: nowrap; }
     .aguarda { background: #fef3c7; color: #92400e; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .linha { border: 2px solid #e2e8f0; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+    .linha.on { border-color: #f59e0b; background: #fffbeb; }
+    .linha .lt { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 14px; }
+    .linha .lt .x { border: 0; background: #fee2e2; color: #b91c1c; border-radius: 8px; padding: 4px 10px; font-weight: 800; }
+    .linha .row { align-items: center; }
+    .linha .lb { font-weight: 800; font-size: 15px; }
     .pill { background: #fef3c7; color: #92400e; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; }
   </style>
 </head>
@@ -106,6 +112,8 @@
       <div class="card">
         <label>Bico</label>
         <div id="bicos-box" class="bicos mb"></div>
+        <div id="linhas"></div>
+        <button type="button" id="btn-add-linha" class="btn btn-light mb" onclick="addLinha()">+ Adicionar abastecimento (até 3)</button>
         <div id="reader" class="hidden"></div>
         <div class="row">
           <button class="btn btn-dark" style="font-size:15px;padding:12px" onclick="lerQr()" id="btn-ler">📷 Ler QR do bico</button>
@@ -130,15 +138,9 @@
           <input type="text" id="f-empresa" placeholder="Digite para buscar..." autocomplete="off" style="text-transform:uppercase" oninput="buscarEmpresa()" onfocus="buscarEmpresa()" />
           <div id="sug" class="sug"></div>
         </div>
-        <div class="row mb">
-          <div>
-            <label>Litros</label>
-            <input type="number" id="f-litros" step="0.01" min="0" inputmode="decimal" placeholder="0,00" oninput="calcTotal()" />
-          </div>
-          <div>
-            <label>KM <span class="opt">(opcional)</span></label>
-            <input type="number" id="f-km" min="0" inputmode="numeric" placeholder="124500" />
-          </div>
+        <div class="mb">
+          <label>KM <span class="opt">(opcional)</span></label>
+          <input type="number" id="f-km" min="0" inputmode="numeric" placeholder="124500" />
         </div>
         <div class="row">
           <label class="chk"><input type="checkbox" id="f-arla" onchange="document.getElementById('f-arla-l').disabled=!this.checked; calcTotal()" /> Arla 32</label>
@@ -174,7 +176,8 @@
   <script>
     const LS = { senha: 'cmd_senha', frentista: 'cmd_frentista', fila: 'cmd_fila', enviados: 'cmd_enviados' };
     let KEY = null, TOKEN = null, CLIENTES = [], itens = [];
-    let bicosAtivos = [], bicoSel = null, empresaSel = null, scanner = null;
+    let bicosAtivos = [], empresaSel = null, scanner = null;
+    let linhas = [{ bico: null, litros: '' }], ativa = 0;
 
     function $(id) { return document.getElementById(id); }
     function toast(msg, cor) {
@@ -223,15 +226,47 @@
       }
       box.innerHTML = bicosAtivos.map(ref => {
         const b = bicoInfo(ref);
-        return `<button type="button" class="bico ${bicoSel === ref ? 'on' : ''}" onclick="escolherBico('${ref}')">
+        return `<button type="button" class="bico ${linhas[ativa] && linhas[ativa].bico === ref ? 'on' : ''}" onclick="escolherBico('${ref}')">
           <big>Bico ${bicoLabel(ref)}</big><span>${esc(b.fuel ? 'DIESEL ' + b.fuel : b.name)}${PRECOS[b.fuel] ? '<br>' + reais(PRECOS[b.fuel]) + '/L' : ''}</span></button>`;
       }).join('');
     }
     function abrirBicos(refs) {
       if (!refs.length) return toast('QR Code não é de bico.', '#d97706');
-      bicosAtivos = refs; bicoSel = refs.length === 1 ? refs[0] : null; renderBicos();
+      bicosAtivos = refs; if (refs.length === 1) linhas[ativa].bico = refs[0]; renderBicos(); renderLinhas(); calcTotal();
     }
-    function escolherBico(ref) { bicoSel = ref; renderBicos(); calcTotal(); const c = placaCaixas(); const v = c.find(x => !x.value); if (v) v.focus(); }
+    function escolherBico(ref) {
+      linhas[ativa].bico = ref; renderBicos(); renderLinhas(); calcTotal();
+      const inp = document.querySelector(`#linhas .linha[data-i="${ativa}"] input`); if (inp && !inp.value) inp.focus();
+    }
+    // ---------- Abastecimentos (até 3 por placa) ----------
+    function renderLinhas() {
+      $('linhas').innerHTML = linhas.map((l, i) => {
+        const b = l.bico ? bicoInfo(l.bico) : null;
+        return `<div class="linha ${i === ativa ? 'on' : ''}" data-i="${i}" onclick="ativar(${i})">
+          <div class="lt"><b>Abastecimento ${i + 1}</b>${linhas.length > 1 ? `<button type="button" class="x" onclick="event.stopPropagation(); removerLinha(${i})">✕</button>` : ''}</div>
+          <div class="row"><div class="lb">${b ? `Bico ${bicoLabel(l.bico)} • ${esc(b.fuel)}` : '<span class="muted">Toque no bico acima</span>'}</div>
+          <input type="number" step="0.01" min="0" inputmode="decimal" placeholder="Litros" value="${esc(l.litros)}" oninput="setLitros(${i}, this.value)" onfocus="ativar(${i}, true)" /></div></div>`;
+      }).join('');
+      $('btn-add-linha').classList.toggle('hidden', linhas.length >= 3);
+    }
+    function setLitros(i, v) { if (linhas[i]) linhas[i].litros = v; calcTotal(); }
+    function ativar(i, semRender) {
+      if (i >= linhas.length) return;
+      ativa = i;
+      if (semRender) document.querySelectorAll('#linhas .linha').forEach(el => el.classList.toggle('on', Number(el.dataset.i) === i));
+      else renderLinhas();
+      renderBicos();
+    }
+    function addLinha() {
+      if (linhas.length >= 3) return;
+      linhas.push({ bico: bicosAtivos.length === 1 ? bicosAtivos[0] : null, litros: '' });
+      ativa = linhas.length - 1; renderLinhas(); renderBicos();
+      if (!linhas[ativa].bico) toast(`Toque no bico do abastecimento ${ativa + 1}.`, '#0f172a');
+    }
+    function removerLinha(i) {
+      linhas.splice(i, 1); ativa = Math.min(ativa, linhas.length - 1); renderLinhas(); renderBicos(); calcTotal();
+    }
+    function resetLinhas() { linhas = [{ bico: bicosAtivos.length === 1 ? bicosAtivos[0] : null, litros: '' }]; ativa = 0; renderLinhas(); renderBicos(); }
     function bicoManual(ref) { if (ref) { abrirBicos([ref]); escolherBico(ref); } $('bico-manual').value = ''; }
 
     async function lerQr() {
@@ -323,19 +358,22 @@
 
     // ---------- Valores ----------
     function calcValores() {
-      const litros = parseFloat($('f-litros').value) || 0;
+      const abast = linhas.map(l => {
+        const b = l.bico ? bicoInfo(l.bico) : null, litros = parseFloat(l.litros) || 0;
+        const precoLitro = b && PRECOS[b.fuel] ? PRECOS[b.fuel] : 0;
+        return { bico: l.bico || '', combustivel: b ? b.fuel : '', litros, precoLitro, valor: Math.round(litros * precoLitro * 100) / 100 };
+      }).filter(l => l.litros > 0);
+      const litros = abast.reduce((a, l) => a + l.litros, 0);
+      const valorCombustivel = Math.round(abast.reduce((a, l) => a + l.valor, 0) * 100) / 100;
       const arla = $('f-arla').checked ? (parseFloat($('f-arla-l').value) || 0) : 0;
-      const b = bicoSel ? bicoInfo(bicoSel) : null;
-      const precoLitro = b && PRECOS[b.fuel] ? PRECOS[b.fuel] : 0;
-      const valorCombustivel = Math.round(litros * precoLitro * 100) / 100;
       const precoArla = PRECOS.ARLA || 0;
       const valorArla = Math.round(arla * precoArla * 100) / 100;
-      return { litros, arla, fuel: b ? b.fuel : '', precoLitro, valorCombustivel, precoArla, valorArla, valorTotal: Math.round((valorCombustivel + valorArla) * 100) / 100 };
+      return { abast, litros, arla, valorCombustivel, precoArla, valorArla, valorTotal: Math.round((valorCombustivel + valorArla) * 100) / 100 };
     }
     function calcTotal() {
       const v = calcValores(), box = $('total-box');
       if (!v.valorTotal) { box.classList.add('hidden'); return; }
-      box.innerHTML = (v.valorCombustivel ? `<div class="l"><span>${litrosFmt(v.litros)} × ${reais(v.precoLitro)} (${v.fuel})</span><b>${reais(v.valorCombustivel)}</b></div>` : '') +
+      box.innerHTML = v.abast.filter(a => a.valor).map(a => `<div class="l"><span>${v.abast.length > 1 ? 'Bico ' + bicoLabel(a.bico) + ': ' : ''}${litrosFmt(a.litros)} × ${reais(a.precoLitro)} (${a.combustivel})</span><b>${reais(a.valor)}</b></div>`).join('') +
         (v.valorArla ? `<div class="l"><span>Arla ${litrosFmt(v.arla)} × ${reais(v.precoArla)}</span><b>${reais(v.valorArla)}</b></div>` : '') +
         `<div class="l t"><span>TOTAL</span><span>${reais(v.valorTotal)}</span></div>`;
       box.classList.remove('hidden');
@@ -386,24 +424,27 @@
 
     async function enviar() {
       const placa = $('f-placa').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const litros = parseFloat($('f-litros').value) || 0;
       const arla = $('f-arla').checked ? (parseFloat($('f-arla-l').value) || 0) : 0;
       if (placa.length !== 7) { const v = placaCaixas().find(x => !x.value); if (v) v.focus(); return toast('Complete a placa.', '#d97706'); }
-      if (!bicoSel && litros > 0) return toast('Escolha o bico.', '#d97706');
-      if (!litros && !arla && itens.length === 0) { $('f-litros').focus(); return toast('Informe os litros ou um produto.', '#d97706'); }
-      if (bicoSel && litros <= 0 && itens.length === 0) { $('f-litros').focus(); return toast('Informe os litros.', '#d97706'); }
-      if ($('f-arla').checked && arla <= 0) return toast('Informe os litros de Arla.', '#d97706');
-      const b = bicoSel ? bicoInfo(bicoSel) : null;
+      for (let i = 0; i < linhas.length; i++) {
+        const l = linhas[i], lt = parseFloat(l.litros) || 0;
+        if (lt > 0 && !l.bico) { ativar(i); return toast(`Escolha o bico do abastecimento ${i + 1}.`, '#d97706'); }
+        if (l.bico && lt <= 0 && (linhas.length > 1 || itens.length === 0)) { ativar(i); const inp = document.querySelector(`#linhas .linha[data-i="${i}"] input`); if (inp) inp.focus(); return toast(`Informe os litros do abastecimento ${i + 1}.`, '#d97706'); }
+      }
       const vals = calcValores();
+      if (!vals.abast.length && !arla && itens.length === 0) return toast('Informe os litros ou um produto.', '#d97706');
+      if ($('f-arla').checked && arla <= 0) return toast('Informe os litros de Arla.', '#d97706');
+      const litros = vals.litros;
       const emp = $('f-empresa').value.trim().toUpperCase();
       const pedido = {
         id: 'AB-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
         criadoEm: new Date().toISOString(),
         frentista: localStorage.getItem(LS.frentista) || '',
-        bico: litros > 0 ? bicoSel : '', combustivel: litros > 0 && b ? (b.fuel || b.name) : '',
+        abastecimentos: vals.abast,
+        bico: vals.abast.map(a => a.bico).join('+'), combustivel: [...new Set(vals.abast.map(a => a.combustivel))].join('/'),
         produtos: itens.map(x => ({ cod: x.cod, nome: x.nome, qtd: x.qtd })),
-        precoLitro: litros > 0 ? vals.precoLitro : 0, valorCombustivel: litros > 0 ? vals.valorCombustivel : 0,
-        precoArla: arla > 0 ? vals.precoArla : 0, valorArla: vals.valorArla, valorTotal: (litros > 0 ? vals.valorCombustivel : 0) + vals.valorArla,
+        precoLitro: vals.abast.length === 1 ? vals.abast[0].precoLitro : 0, valorCombustivel: vals.valorCombustivel,
+        precoArla: arla > 0 ? vals.precoArla : 0, valorArla: vals.valorArla, valorTotal: vals.valorTotal,
         placa, litros, arla,
         empresa: emp, empresaRef: empresaSel && empresaSel[1] === emp ? empresaSel[0] : '',
         km: $('f-km').value.trim()
@@ -419,9 +460,9 @@
       $('btn-enviar').disabled = false;
       const env = JSON.parse(localStorage.getItem(LS.enviados) || '[]'); env.unshift(pedido); localStorage.setItem(LS.enviados, JSON.stringify(env.slice(0, 5)));
       renderEnviados(); setTimeout(atualizarResumo, 1500);
-      ['f-empresa', 'f-litros', 'f-km', 'f-arla-l'].forEach(id => $(id).value = ''); limparPlaca(); $('total-box').classList.add('hidden');
+      ['f-empresa', 'f-km', 'f-arla-l'].forEach(id => $(id).value = ''); limparPlaca(); $('total-box').classList.add('hidden');
       itens = []; renderItens();
-      $('f-arla').checked = false; $('f-arla-l').disabled = true; empresaSel = null; bicoSel = bicosAtivos.length === 1 ? bicosAtivos[0] : null; renderBicos();
+      $('f-arla').checked = false; $('f-arla-l').disabled = true; empresaSel = null; resetLinhas();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     let resumoServidor = null;
@@ -439,14 +480,14 @@
       const total = lista.reduce((a, p) => a + (Number(p.valorTotal) || 0), 0), totPago = pagos.reduce((a, p) => a + (Number(p.valorTotal) || 0), 0);
       $('resumo-tot').innerHTML = `<div>Abastecimentos<b>${lista.length}</b></div><div>Litros<b>${litrosFmt(litros)}</b></div>
         <div>Valor total<b>${reais(total)}</b></div><div>Pagos<b>${pagos.length} • ${reais(totPago)}</b></div>`;
-      $('enviados').innerHTML = lista.map(p => `<div class="sent"><span><b>${esc(p.placa)}</b>${p.bico ? ' • Bico ' + bicoLabel(p.bico) + ' • ' + p.litros + ' L' : ''}${p.valorTotal ? ' • ' + reais(p.valorTotal) : ''}
+      $('enviados').innerHTML = lista.map(p => `<div class="sent"><span><b>${esc(p.placa)}</b>${bicosTxt(p) ? ' • ' + bicosTxt(p) + ' • ' + litrosFmt(p.litros) : ''}${p.valorTotal ? ' • ' + reais(p.valorTotal) : ''}
           <br><small>${new Date(p.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${p.empresa ? ' • ' + esc(p.empresa) : ''}</small></span>
         ${p.naFila ? '<span class="aguarda">📤 Enviando</span>' : p.pagoEm ? '<span class="pago">✅ PAGO</span>' : resumoServidor ? '<span class="aguarda">⏳ Aguardando</span>' : '<span class="pill">Enviado</span>'}</div>`).join('');
     }
 
     // ---------- Início ----------
     function iniciarForm() {
-      atualizarHeader(); mostrar('form'); tipoPlacaInicial();
+      atualizarHeader(); mostrar('form'); tipoPlacaInicial(); renderLinhas();
       carregarPrecos().then(() => { renderBicos(); calcTotal(); });
       atualizarResumo(); clearInterval(window._resumoT); window._resumoT = setInterval(() => { if (!document.hidden) atualizarResumo(); }, 15000); renderBicos(); renderEnviados(); setFila(fila()); enviarFila();
     }
@@ -456,7 +497,7 @@
     window.addEventListener('DOMContentLoaded', async () => {
       $('bico-manual').innerHTML += BICOS.map(b => `<option value="${b.ref}">Bico ${bicoLabel(b.ref)} - ${esc(b.fuel)}</option>`).join('');
       bicosAtivos = parseBicos(location.search);
-      if (bicosAtivos.length === 1) bicoSel = bicosAtivos[0];
+      if (bicosAtivos.length === 1) linhas[0].bico = bicosAtivos[0];
       if (!API_URL) toast('Sistema ainda não configurado (falta a planilha).', '#dc2626');
       const senha = localStorage.getItem(LS.senha);
       if (senha && localStorage.getItem(LS.frentista)) {

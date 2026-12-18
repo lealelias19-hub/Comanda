@@ -106,3 +106,14 @@ async function marcarImpresso(token, id) {
   const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ token, acao: 'impresso', id }) });
   return r.json();
 }
+
+// Lista de abastecimentos de um pedido (pedidos antigos têm só um)
+function abastecimentosDe(p) {
+  if (Array.isArray(p.abastecimentos) && p.abastecimentos.length) return p.abastecimentos;
+  return p.bico && Number(p.litros) ? [{ bico: p.bico, combustivel: p.combustivel, litros: Number(p.litros), precoLitro: p.precoLitro || 0, valor: p.valorCombustivel || 0 }] : [];
+}
+function bicosTxt(p) {
+  const a = abastecimentosDe(p);
+  if (!a.length) return '';
+  return (a.length > 1 ? 'Bicos ' : 'Bico ') + a.map(x => bicoLabel(x.bico)).join('+');
+}
