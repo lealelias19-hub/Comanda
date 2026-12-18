@@ -80,8 +80,11 @@
               <button class="btn btn-light" onclick="limparImpressos()">Limpar impressos</button>
             </span>
           </h2>
-          <input type="text" id="busca" placeholder="🔎 Buscar pela placa (ex: ABC1D23)" autocomplete="off" oninput="render()"
-            style="text-transform:uppercase;font-weight:700;letter-spacing:.06em" />
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px">
+            <input type="text" id="busca" placeholder="🔎 Buscar pela placa (ex: ABC1D23)" autocomplete="off" oninput="render()"
+              style="text-transform:uppercase;font-weight:700;letter-spacing:.06em" />
+            <input type="text" id="busca-bico" inputmode="numeric" placeholder="⛽ Nº do bico" autocomplete="off" oninput="render()" style="font-weight:700" />
+          </div>
           <div id="lista"><p class="muted">Aguardando abastecimentos dos celulares...</p></div>
         </div>
         <div class="card">
@@ -188,8 +191,10 @@
       $('badge').textContent = pend ? `(${pend})` : '';
       document.title = (pend ? `(${pend}) ` : '') + 'Painel do Caixa';
       const q = ($('busca').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const vis = q ? pedidos.filter(p => String(p.placa).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(q)) : pedidos;
-      if (q && !vis.length) { $('lista').innerHTML = '<p class="muted">Nenhum abastecimento com essa placa.</p>'; return; }
+      const qb = parseInt(($('busca-bico').value || '').replace(/\D/g, ''), 10);
+      const vis = pedidos.filter(p => (!q || String(p.placa).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(q)) &&
+        (!qb || abastecimentosDe(p).some(a => parseInt(a.bico, 10) === qb)));
+      if ((q || qb) && !vis.length) { $('lista').innerHTML = '<p class="muted">Nenhum abastecimento com essa busca.</p>'; return; }
       $('lista').innerHTML = vis.length ? vis.map(p => `
         <div class="item ${p.id === selId ? 'sel' : ''}" onclick="selecionar('${p.id}')">
           <div class="top"><span class="placa">${esc(p.placa)}</span><span class="tag ${p.impresso ? 'ok' : 'pend'}">${p.impresso ? 'Impresso' : 'Pendente'}</span></div>

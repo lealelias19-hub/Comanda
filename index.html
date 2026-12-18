@@ -144,9 +144,7 @@
         <div id="reader" class="hidden"></div>
         <div class="row">
           <button class="btn btn-dark" style="font-size:15px;padding:12px" onclick="lerQr()" id="btn-ler">📷 Ler QR do bico</button>
-          <select id="bico-manual" onchange="bicoManual(this.value)" style="font-size:15px;padding:12px">
-            <option value="">Escolher bico...</option>
-          </select>
+          <input type="text" id="bico-manual" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="⛽ Nº do bico" oninput="buscarBico(this.value)" style="font-size:16px;padding:12px;text-align:center" />
         </div>
       </div>
 
@@ -296,7 +294,14 @@
       linhas.splice(i, 1); ativa = Math.min(ativa, linhas.length - 1); renderLinhas(); renderBicos(); calcTotal();
     }
     function resetLinhas() { linhas = [{ bico: bicosAtivos.length === 1 ? bicosAtivos[0] : null, litros: '' }]; ativa = 0; renderLinhas(); renderBicos(); }
-    function bicoManual(ref) { if (ref) { abrirBicos([ref]); escolherBico(ref); } $('bico-manual').value = ''; }
+    function buscarBico(txt) {
+      const n = parseInt(String(txt).replace(/\D/g, ''), 10);
+      if (!n) return;
+      const ref = String(n).padStart(3, '0');
+      if (!bicoInfo(ref)) { if (String(n).length >= 2) toast(`Bico ${n} não existe.`, '#d97706'); return; }
+      const par = getBicoPairs().find(p => p.some(b => b.ref === ref));
+      abrirBicos(par.map(b => b.ref)); linhas[ativa].bico = ref; renderBicos(); renderLinhas(); calcTotal();
+    }
 
     async function lerQr() {
       if (scanner) return pararQr();
@@ -543,7 +548,6 @@
     setInterval(enviarFila, 15000);
 
     window.addEventListener('DOMContentLoaded', async () => {
-      $('bico-manual').innerHTML += BICOS.map(b => `<option value="${b.ref}">Bico ${bicoLabel(b.ref)} - ${esc(b.fuel)}</option>`).join('');
       bicosAtivos = parseBicos(location.search);
       if (bicosAtivos.length === 1) linhas[0].bico = bicosAtivos[0];
       if (!API_URL) toast('Sistema ainda não configurado (falta a planilha).', '#dc2626');
