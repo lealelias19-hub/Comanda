@@ -142,7 +142,7 @@
       if (!API_URL) { $('status-txt').textContent = 'Falta configurar a planilha'; return; }
       clearInterval(timer); buscar(); timer = setInterval(buscar, 4000);
     }
-    let buscando = false;
+    let buscando = false, ciclo = 0;
     async function buscar() {
       if (buscando) return; buscando = true;
       try {
@@ -151,6 +151,16 @@
         for (const p of d.itens) receber(p, !primeira);
         for (const p of pedidos.filter(x => x.marcarDepois)) { try { await marcarImpresso(TOKEN, p.id); delete p.marcarDepois; salvar(); } catch (e) {} }
         ultimaLinha = d.last; localStorage.setItem('painel_ultima_linha', String(ultimaLinha)); primeira = false;
+        // a cada ~12s confere na planilha o que outro PC já imprimiu
+        if (++ciclo % 3 === 0) {
+          const st = await buscarPedidos(TOKEN, 0);
+          let mudou = false;
+          for (const s of st.itens) {
+            const loc = pedidos.find(x => x.id === s.id);
+            if (loc && s.impresso && !loc.impresso) { loc.impresso = true; mudou = true; }
+          }
+          if (mudou) { salvar(); render(); }
+        }
       } catch (e) { setStatus(false); }
       buscando = false;
     }
