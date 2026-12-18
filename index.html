@@ -54,6 +54,15 @@
     .qty { display: flex; align-items: center; gap: 6px; }
     .qty button { width: 34px; height: 34px; border-radius: 10px; border: 0; background: #e2e8f0; font-size: 18px; font-weight: 900; }
     .qty b { min-width: 22px; text-align: center; }
+    .placa-tipo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .placa-tipo button { padding: 8px; border-radius: 10px; border: 2px solid #e2e8f0; background: #fff; font-weight: 800; font-size: 14px; }
+    .placa-tipo button small { display: block; font-weight: 600; color: #64748b; font-size: 12px; letter-spacing: .08em; }
+    .placa-tipo button.on { border-color: #0f172a; background: #0f172a; color: #fff; }
+    .placa-tipo button.on small { color: #cbd5e1; }
+    .placa-boxes { display: flex; gap: 5px; align-items: center; justify-content: center; }
+    .placa-boxes input { width: 13%; max-width: 46px; padding: 10px 0 !important; text-align: center; font-size: 22px !important; font-weight: 900; text-transform: uppercase; }
+    .placa-boxes input.num { background: #f8fafc; }
+    .placa-boxes span { font-size: 22px; font-weight: 900; color: #94a3b8; }
     .pill { background: #fef3c7; color: #92400e; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; }
   </style>
 </head>
@@ -101,7 +110,12 @@
       <div class="card">
         <div class="mb">
           <label>Placa</label>
-          <input type="text" id="f-placa" maxlength="8" placeholder="ABC1D23" style="text-transform:uppercase;letter-spacing:.12em;font-size:20px" />
+          <div class="placa-tipo">
+            <button type="button" id="pt-M" class="on" onclick="tipoPlaca('M')">Mercosul<small>ABC1D23</small></button>
+            <button type="button" id="pt-A" onclick="tipoPlaca('A')">Antiga<small>ABC-1234</small></button>
+          </div>
+          <div id="placa-boxes" class="placa-boxes"></div>
+          <input type="hidden" id="f-placa" />
         </div>
         <div class="mb">
           <label>Empresa / Cliente <span class="opt">(opcional)</span></label>
@@ -206,7 +220,7 @@
       if (!refs.length) return toast('QR Code não é de bico.', '#d97706');
       bicosAtivos = refs; bicoSel = refs.length === 1 ? refs[0] : null; renderBicos();
     }
-    function escolherBico(ref) { bicoSel = ref; renderBicos(); $('f-placa').focus(); }
+    function escolherBico(ref) { bicoSel = ref; renderBicos(); const c = placaCaixas(); const v = c.find(x => !x.value); if (v) v.focus(); }
     function bicoManual(ref) { if (ref) { abrirBicos([ref]); escolherBico(ref); } $('bico-manual').value = ''; }
 
     async function lerQr() {
@@ -243,6 +257,58 @@
       const c = CLIENTES[i]; empresaSel = c; $('f-empresa').value = c[1]; $('sug').style.display = 'none';
     }
     document.addEventListener('click', e => { if (!e.target.closest('#sug') && e.target.id !== 'f-empresa') $('sug').style.display = 'none'; });
+
+    // ---------- Placa (Mercosul ABC1D23 / Antiga ABC-1234) ----------
+    // L = letra (teclado de letras), N = número (teclado numérico)
+    const FORMATOS = { M: 'LLLNLNN', A: 'LLLNNNN' };
+    let formatoPlaca = localStorage.getItem('cmd_tipo_placa') || 'M';
+    function tipoPlaca(t) {
+      formatoPlaca = t; localStorage.setItem('cmd_tipo_placa', t);
+      ['M', 'A'].forEach(x => $('pt-' + x).classList.toggle('on', x === t));
+      const atual = placaCaixas().map(i => i.value).join('');
+      renderPlaca(atual); placaCaixas()[Math.min(atual.length, 6)].focus();
+    }
+    function placaCaixas() { return Array.from(document.querySelectorAll('#placa-boxes input')); }
+    function aceita(tipo, c) { return tipo === 'L' ? /^[A-Z]$/.test(c) : /^[0-9]$/.test(c); }
+    function renderPlaca(valor) {
+      const f = FORMATOS[formatoPlaca];
+      $('placa-boxes').innerHTML = f.split('').map((tipo, i) =>
+        (formatoPlaca === 'A' && i === 3 ? '<span>-</span>' : '') +
+        `<input data-i="${i}" maxlength="1" autocomplete="off" autocorrect="off" spellcheck="false" ` +
+        (tipo === 'N' ? 'class="num" type="tel" inputmode="numeric" pattern="[0-9]*"' : 'type="text" inputmode="text" autocapitalize="characters"') + ' />'
+      ).join('');
+      const caixas = placaCaixas();
+      String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '').split('').forEach((c, i) => { if (caixas[i] && aceita(f[i], c)) caixas[i].value = c; });
+      caixas.forEach((el, i) => {
+        el.addEventListener('input', () => {
+          const txt = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (txt.length > 1) { colarPlaca(i, txt); return; }
+          el.value = aceita(f[i], txt) ? txt : '';
+          atualizarPlaca();
+          if (el.value && caixas[i + 1]) caixas[i + 1].focus();
+          if (el.value && i === caixas.length - 1) el.blur();
+        });
+        el.addEventListener('keydown', e => {
+          if (e.key === 'Backspace' && !el.value && caixas[i - 1]) { e.preventDefault(); caixas[i - 1].value = ''; caixas[i - 1].focus(); atualizarPlaca(); }
+        });
+        el.addEventListener('focus', () => { // sempre preenche da esquerda para a direita
+          const vazio = caixas.findIndex(c => !c.value);
+          if (vazio !== -1 && vazio < i) caixas[vazio].focus();
+        });
+      });
+      atualizarPlaca();
+    }
+    function colarPlaca(desde, txt) {
+      const f = FORMATOS[formatoPlaca], caixas = placaCaixas();
+      if (txt.length === 7 && /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(txt) && formatoPlaca !== 'M') { tipoPlaca('M'); return colarPlaca(0, txt); }
+      if (txt.length === 7 && /^[A-Z]{3}[0-9]{4}$/.test(txt) && formatoPlaca !== 'A') { tipoPlaca('A'); return colarPlaca(0, txt); }
+      let i = desde;
+      for (const c of txt) { if (i >= caixas.length) break; if (aceita(f[i], c)) { caixas[i].value = c; i++; } }
+      atualizarPlaca(); (caixas[i] || caixas[caixas.length - 1]).focus();
+    }
+    function atualizarPlaca() { $('f-placa').value = placaCaixas().map(i => i.value).join(''); }
+    function limparPlaca() { renderPlaca(''); }
+    function tipoPlacaInicial() { ['M', 'A'].forEach(x => $('pt-' + x).classList.toggle('on', x === formatoPlaca)); renderPlaca(''); }
 
     // ---------- Produtos ----------
     function buscarProduto() {
@@ -291,7 +357,7 @@
       const placa = $('f-placa').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       const litros = parseFloat($('f-litros').value) || 0;
       const arla = $('f-arla').checked ? (parseFloat($('f-arla-l').value) || 0) : 0;
-      if (!placa) { $('f-placa').focus(); return toast('Informe a placa.', '#d97706'); }
+      if (placa.length !== 7) { const v = placaCaixas().find(x => !x.value); if (v) v.focus(); return toast('Complete a placa.', '#d97706'); }
       if (!bicoSel && litros > 0) return toast('Escolha o bico.', '#d97706');
       if (!litros && !arla && itens.length === 0) { $('f-litros').focus(); return toast('Informe os litros ou um produto.', '#d97706'); }
       if (bicoSel && litros <= 0 && itens.length === 0) { $('f-litros').focus(); return toast('Informe os litros.', '#d97706'); }
@@ -319,7 +385,7 @@
       $('btn-enviar').disabled = false;
       const env = JSON.parse(localStorage.getItem(LS.enviados) || '[]'); env.unshift(pedido); localStorage.setItem(LS.enviados, JSON.stringify(env.slice(0, 5)));
       renderEnviados();
-      ['f-placa', 'f-empresa', 'f-litros', 'f-km', 'f-arla-l'].forEach(id => $(id).value = '');
+      ['f-empresa', 'f-litros', 'f-km', 'f-arla-l'].forEach(id => $(id).value = ''); limparPlaca();
       itens = []; renderItens();
       $('f-arla').checked = false; $('f-arla-l').disabled = true; empresaSel = null; bicoSel = bicosAtivos.length === 1 ? bicosAtivos[0] : null; renderBicos();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -331,7 +397,7 @@
 
     // ---------- Início ----------
     function iniciarForm() {
-      atualizarHeader(); mostrar('form'); renderBicos(); renderEnviados(); setFila(fila()); enviarFila();
+      atualizarHeader(); mostrar('form'); tipoPlacaInicial(); renderBicos(); renderEnviados(); setFila(fila()); enviarFila();
     }
     window.addEventListener('online', enviarFila);
     setInterval(enviarFila, 15000);
