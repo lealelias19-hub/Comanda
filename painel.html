@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel do Caixa - Comanda</title>
+  <link rel="icon" href="icon-192.png" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, Segoe UI, Roboto, sans-serif; background: #f1f5f9; color: #0f172a; }
+    header { background: #0f172a; color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 20px; } header h1 b { color: #f59e0b; }
+    .status { display: flex; align-items: center; gap: 6px; font-size: 13px; background: #1e293b; padding: 5px 12px; border-radius: 99px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; }
+    .dot.on { background: #22c55e; }
+    nav { margin-left: auto; display: flex; gap: 8px; }
+    nav button, .btn { border: 0; border-radius: 10px; padding: 9px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+    nav button { background: #1e293b; color: #cbd5e1; } nav button.on { background: #f59e0b; color: #0f172a; }
+    main { max-width: 1200px; margin: 0 auto; padding: 18px; }
+    .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 17px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .item { border: 2px solid #e2e8f0; border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; cursor: pointer; }
+    .item.sel { border-color: #f59e0b; background: #fffbeb; }
+    .item .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .item .placa { font-size: 18px; font-weight: 900; letter-spacing: .06em; }
+    .item .sub { font-size: 13px; color: #475569; margin-top: 3px; }
+    .tag { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; }
+    .pend { background: #fef3c7; color: #92400e; } .ok { background: #dcfce7; color: #166534; }
+    .btn-main { background: #f59e0b; color: #0f172a; } .btn-dark { background: #0f172a; color: #fff; } .btn-light { background: #e2e8f0; color: #0f172a; }
+    .btn:disabled { opacity: .45; cursor: default; }
+    #cupom { width: 300px; margin: 0 auto 14px; background: #fff; padding: 14px; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.4;
+      border-top: 4px dashed #cbd5e1; border-bottom: 4px dashed #cbd5e1; box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+    #cupom .l { display: flex; justify-content: space-between; gap: 8px; } #cupom .l b { text-align: right; }
+    #cupom hr { border: 0; border-top: 1px dashed #64748b; margin: 7px 0; }
+    #cupom .c { text-align: center; }
+    .login { max-width: 380px; margin: 60px auto; }
+    input[type=password], input[type=text] { width: 100%; padding: 12px; font-size: 16px; border: 1px solid #cbd5e1; border-radius: 10px; margin-bottom: 10px; }
+    .hidden { display: none !important; }
+    .muted { color: #64748b; font-size: 13px; }
+    .qrgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+    .qr-card { border: 2px solid #0f172a; border-radius: 12px; padding: 10px; text-align: center; background: #fff; }
+    .qr-card .t { font-size: 17px; font-weight: 900; } .qr-card img { width: 160px; height: 160px; display: block; margin: 6px auto; } .qr-card .f { font-size: 12px; font-weight: 700; }
+    #toast { position: fixed; right: 20px; bottom: 20px; padding: 13px 18px; border-radius: 12px; color: #fff; font-weight: 700; display: none; z-index: 9; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #cupom, #cupom * { visibility: visible !important; }
+      #cupom { position: fixed; left: 0; top: 0; width: 80mm; margin: 0; padding: 3mm; border: 0; box-shadow: none; font-size: 12px; color: #000; }
+      @page { size: 80mm auto; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Painel do <b>Caixa</b></h1>
+    <div class="status"><span id="dot" class="dot"></span><span id="status-txt">Desconectado</span></div>
+    <nav id="nav" class="hidden">
+      <button id="tab-fila" class="on" onclick="aba('fila')">Abastecimentos <span id="badge"></span></button>
+      <button id="tab-qr" onclick="aba('qr')">QR dos Bicos</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="tela-login" class="card login hidden">
+      <h2>Entrar no painel</h2>
+      <input type="password" id="senha" placeholder="Senha do posto" onkeydown="if(event.key==='Enter')entrar()" />
+      <button class="btn btn-main" style="width:100%" onclick="entrar()">Entrar</button>
+      <p class="muted">A senha fica salva neste computador.</p>
+    </section>
+
+    <section id="tela-fila" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <h2>Fila de abastecimentos
+            <span style="display:flex;gap:8px;align-items:center">
+              <label class="muted" style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="auto" onchange="localStorage.setItem('painel_auto', this.checked ? '1' : '')" /> Imprimir sozinho</label>
+              <button class="btn btn-light" onclick="limparImpressos()">Limpar impressos</button>
+            </span>
+          </h2>
+          <div id="lista"><p class="muted">Aguardando abastecimentos dos celulares...</p></div>
+        </div>
+        <div class="card">
+          <h2>Cupom</h2>
+          <div id="cupom"><p class="c muted">Clique num abastecimento da fila.</p></div>
+          <button class="btn btn-main" id="btn-print" style="width:100%;font-size:17px;padding:14px" onclick="imprimir()" disabled>🖨️ Imprimir cupom</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tela-qr" class="hidden">
+      <div class="card">
+        <h2>QR Code dos bicos <button class="btn btn-dark" onclick="imprimirQrs()">🖨️ Imprimir QR Codes</button></h2>
+        <label class="muted">Endereço do app do celular</label>
+        <div style="display:flex;gap:8px;margin:6px 0 14px">
+          <input type="text" id="app-url" style="margin:0" placeholder="https://seu-usuario.github.io/comanda/" />
+          <button class="btn btn-main" onclick="salvarUrl()">Gerar</button>
+        </div>
+        <div id="qrgrid" class="qrgrid"></div>
+      </div>
+    </section>
+  </main>
+  <div id="toast"></div>
+
+  <script src="common.js"></script>
+  <script>
+    const LSK = { senha: 'painel_senha', pedidos: 'painel_pedidos', url: 'painel_app_url' };
+    let KEY = null, TOPIC = null, es = null, pedidos = [], selId = null, conectado = false;
+    const $ = id => document.getElementById(id);
+
+    function toast(msg, cor) { const t = $('toast'); t.textContent = msg; t.style.background = cor || '#059669'; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3500); }
+    function salvar() { localStorage.setItem(LSK.pedidos, JSON.stringify(pedidos.slice(0, 500))); }
+    function carregar() { try { pedidos = JSON.parse(localStorage.getItem(LSK.pedidos)) || []; } catch (e) { pedidos = []; } }
+
+    function aba(t) {
+      ['fila', 'qr'].forEach(x => { $('tela-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
+      if (t === 'qr') renderQrs();
+    }
+
+    async function entrar() {
+      const s = $('senha').value.trim();
+      try { await abrir(s); localStorage.setItem(LSK.senha, s); }
+      catch (e) { toast('Senha errada.', '#dc2626'); }
+    }
+    async function abrir(s) {
+      const r = await unlockKey(s);
+      KEY = r.key; TOPIC = r.topic;
+      $('tela-login').classList.add('hidden'); $('nav').classList.remove('hidden'); aba('fila');
+      $('auto').checked = !!localStorage.getItem('painel_auto');
+      carregar(); render(); conectar();
+    }
+
+    // ---------- Recebimento pela internet ----------
+    function setStatus(on) { conectado = on; $('dot').classList.toggle('on', on); $('status-txt').textContent = on ? 'Conectado - recebendo' : 'Sem conexão - tentando...'; }
+    function conectar() {
+      if (es) es.close();
+      es = new EventSource(`${NTFY}/${TOPIC}/sse?since=12h`);
+      es.onopen = () => setStatus(true);
+      es.onerror = () => setStatus(false);
+      es.onmessage = ev => receber(ev.data);
+    }
+    async function receber(raw) {
+      let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
+      if (msg.event !== 'message' || !msg.message) return;
+      let p; try { p = await decryptJson(KEY, msg.message); } catch (e) { return; }
+      if (!p || !p.id || pedidos.some(x => x.id === p.id)) return;
+      p.impresso = false;
+      pedidos.unshift(p); pedidos.sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+      salvar(); render();
+      const recente = Date.now() - new Date(p.criadoEm).getTime() < 5 * 60 * 1000;
+      if (recente) {
+        beep(); toast(`Novo abastecimento: ${p.placa} • Bico ${bicoLabel(p.bico)}`);
+        if (!selId) selecionar(p.id);
+        if ($('auto').checked) { selecionar(p.id); setTimeout(imprimir, 400); }
+      }
+    }
+    setInterval(() => { if (es && es.readyState === 2) conectar(); }, 10000);
+
+    function beep() {
+      try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(); const g = a.createGain();
+        o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = .15; o.start(); setTimeout(() => { o.frequency.value = 1320; }, 150); setTimeout(() => { o.stop(); a.close(); }, 320); } catch (e) {}
+    }
+
+    // ---------- Fila e cupom ----------
+    function hora(iso) { return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+    function render() {
+      const pend = pedidos.filter(p => !p.impresso).length;
+      $('badge').textContent = pend ? `(${pend})` : '';
+      document.title = (pend ? `(${pend}) ` : '') + 'Painel do Caixa';
+      $('lista').innerHTML = pedidos.length ? pedidos.map(p => `
+        <div class="item ${p.id === selId ? 'sel' : ''}" onclick="selecionar('${p.id}')">
+          <div class="top"><span class="placa">${esc(p.placa)}</span><span class="tag ${p.impresso ? 'ok' : 'pend'}">${p.impresso ? 'Impresso' : 'Pendente'}</span></div>
+          <div class="sub">Bico ${bicoLabel(p.bico)} • ${esc(p.combustivel)} • <b>${Number(p.litros).toFixed(2)} L</b>${p.arla ? ` • Arla ${Number(p.arla).toFixed(2)} L` : ''}</div>
+          <div class="sub">${p.empresa ? esc(p.empresa) + ' • ' : ''}${esc(p.frentista)} • ${hora(p.criadoEm)}</div>
+        </div>`).join('') : '<p class="muted">Aguardando abastecimentos dos celulares...</p>';
+    }
+    function selecionar(id) {
+      selId = id; const p = pedidos.find(x => x.id === id); if (!p) return;
+      const dt = new Date(p.criadoEm);
+      const l = (a, b) => `<div class="l"><span>${a}</span><b>${b}</b></div>`;
+      $('cupom').innerHTML = `
+        <div class="c"><b style="font-size:15px">COMANDA DE ABASTECIMENTO</b><br>CUPOM NÃO FISCAL</div><hr>
+        ${l('DATA:', dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR'))}
+        ${l('FRENTISTA:', esc(p.frentista))}<hr>
+        ${p.empresa ? `<div>EMPRESA:</div><div><b>${esc(p.empresa)}</b>${p.empresaRef ? ' (' + esc(p.empresaRef) + ')' : ''}</div>` : ''}
+        ${l('PLACA:', esc(p.placa))}
+        ${p.km ? l('KM:', esc(p.km)) : ''}<hr>
+        ${l('BICO ' + bicoLabel(p.bico) + ' - ' + esc(p.combustivel), Number(p.litros).toFixed(2) + ' L')}
+        ${p.arla ? l('ARLA 32', Number(p.arla).toFixed(2) + ' L') : ''}<hr>
+        <br><div class="c">________________________________<br>Assinatura do Motorista</div>
+        <div class="c" style="font-size:10px;margin-top:6px">${esc(p.id)}</div>`;
+      $('btn-print').disabled = false; render();
+    }
+    function imprimir() {
+      const p = pedidos.find(x => x.id === selId); if (!p) return;
+      window.print(); p.impresso = true; salvar(); render();
+    }
+    function limparImpressos() { pedidos = pedidos.filter(p => !p.impresso); if (!pedidos.some(p => p.id === selId)) { selId = null; $('cupom').innerHTML = '<p class="c muted">Clique num abastecimento da fila.</p>'; $('btn-print').disabled = true; } salvar(); render(); }
+
+    // ---------- QR dos bicos ----------
+    function appUrl() {
+      const s = localStorage.getItem(LSK.url); if (s) return s;
+      if (/^https?:$/.test(location.protocol)) return location.href.replace(/[^/]*([?#].*)?$/, '');
+      return '';
+    }
+    function salvarUrl() { localStorage.setItem(LSK.url, $('app-url').value.trim()); renderQrs(); }
+    function renderQrs() {
+      const base = appUrl(); $('app-url').value = base;
+      if (!base) { $('qrgrid').innerHTML = '<p class="muted">Cole o endereço do app do celular e clique em Gerar.</p>'; return; }
+      if (typeof QRCode === 'undefined') { $('qrgrid').innerHTML = '<p class="muted">Sem internet para gerar os QR.</p>'; return; }
+      const root = base.replace(/index\.html$/, '').replace(/\/?$/, '/');
+      $('qrgrid').innerHTML = getBicoPairs().map(pair => {
+        const tmp = document.createElement('div');
+        new QRCode(tmp, { text: `${root}?bicos=${pair.map(b => b.ref).join(',')}`, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+        const c = tmp.querySelector('canvas'); const src = c ? c.toDataURL() : (tmp.querySelector('img') || {}).src;
+        return `<div class="qr-card"><div class="t">BICO${pair.length > 1 ? 'S' : ''} ${pair.map(b => bicoLabel(b.ref)).join(' e ')}</div>
+          <img src="${src}" alt="QR" /><div class="f">${pair.map(b => bicoLabel(b.ref) + ': ' + b.fuel).join(' • ')}</div></div>`;
+      }).join('');
+    }
+    function imprimirQrs() {
+      renderQrs(); const w = window.open('', '_blank'); if (!w) return toast('Libere pop-ups para imprimir.', '#d97706');
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>QR dos Bicos</title><style>
+        body{font-family:Arial,sans-serif;margin:10mm}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}
+        .qr-card{border:2px solid #000;border-radius:8px;padding:4mm;text-align:center;break-inside:avoid}
+        .t{font-size:18px;font-weight:800}.f{font-size:11px;font-weight:700}img{width:45mm;height:45mm;display:block;margin:2mm auto}
+        </style></head><body><div class="g">${$('qrgrid').innerHTML}</div><script>window.onload=()=>window.print()<\/script></body></html>`);
+      w.document.close();
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const s = localStorage.getItem(LSK.senha);
+      if (s) { try { await abrir(s); return; } catch (e) {} }
+      $('tela-login').classList.remove('hidden');
+    });
+  </script>
+</body>
+</html>
