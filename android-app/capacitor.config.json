@@ -1,0 +1,6 @@
+{
+  "appId": "br.posto.comanda",
+  "appName": "Comanda",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

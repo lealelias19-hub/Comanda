@@ -1,0 +1,66 @@
+name: App Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # A chave de assinatura fica guardada no cache do GitHub (não vai para o repositório),
+      # assim o celular aceita as atualizações do app por cima da versão anterior.
+      - name: Recuperar chave de assinatura
+        uses: actions/cache@v4
+        with:
+          path: android-app/comanda.keystore
+          key: comanda-keystore-v1
+
+      - name: Criar chave de assinatura (só na primeira vez)
+        working-directory: android-app
+        run: |
+          if [ ! -f comanda.keystore ]; then
+            keytool -genkeypair -keystore comanda.keystore -alias comanda -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass comanda -keypass comanda -dname "CN=Comanda Posto, O=Posto, C=BR"
+          fi
+
+      - name: Copiar o app para dentro do Android
+        working-directory: android-app
+        run: |
+          mkdir -p www
+          cp ../index.html ../common.js ../config.js ../products.js ../clientes.enc.json ../manifest.json ../icon-192.png ../icon-512.png www/
+          npm ci
+          npx cap sync android
+
+      - name: Gerar o APK
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Publicar para download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-app/android/app/build/outputs/apk/release/app-release.apk comanda.apk
+          gh release delete app --yes --cleanup-tag || true
+          gh release create app comanda.apk --title "App Comanda (Android)" --notes "Baixe o arquivo comanda.apk pelo celular e instale." --latest
