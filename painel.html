@@ -103,10 +103,11 @@
   </main>
   <div id="toast"></div>
 
+  <script src="config.js"></script>
   <script src="common.js"></script>
   <script>
     const LSK = { senha: 'painel_senha', pedidos: 'painel_pedidos', url: 'painel_app_url' };
-    let KEY = null, TOPIC = null, es = null, pedidos = [], selId = null, conectado = false;
+    let KEY = null, TOKEN = null, timer = null, ultimaLinha = 0, primeira = true, pedidos = [], selId = null, conectado = false;
     const $ = id => document.getElementById(id);
 
     function toast(msg, cor) { const t = $('toast'); t.textContent = msg; t.style.background = cor || '#059669'; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3500); }
@@ -125,7 +126,7 @@
     }
     async function abrir(s) {
       const r = await unlockKey(s);
-      KEY = r.key; TOPIC = r.topic;
+      KEY = r.key; TOKEN = r.token;
       $('tela-login').classList.add('hidden'); $('nav').classList.remove('hidden'); aba('fila');
       $('auto').checked = !!localStorage.getItem('painel_auto');
       carregar(); render(); conectar();
@@ -134,28 +135,32 @@
     // ---------- Recebimento pela internet ----------
     function setStatus(on) { conectado = on; $('dot').classList.toggle('on', on); $('status-txt').textContent = on ? 'Conectado - recebendo' : 'Sem conexão - tentando...'; }
     function conectar() {
-      if (es) es.close();
-      es = new EventSource(`${NTFY}/${TOPIC}/sse?since=12h`);
-      es.onopen = () => setStatus(true);
-      es.onerror = () => setStatus(false);
-      es.onmessage = ev => receber(ev.data);
+      ultimaLinha = Number(localStorage.getItem('painel_ultima_linha') || 0);
+      if (!API_URL) { $('status-txt').textContent = 'Falta configurar a planilha'; return; }
+      clearInterval(timer); buscar(); timer = setInterval(buscar, 4000);
     }
-    async function receber(raw) {
-      let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
-      if (msg.event !== 'message' || !msg.message) return;
-      let p; try { p = await decryptJson(KEY, msg.message); } catch (e) { return; }
+    let buscando = false;
+    async function buscar() {
+      if (buscando) return; buscando = true;
+      try {
+        const d = await buscarPedidos(TOKEN, ultimaLinha);
+        setStatus(true);
+        for (const p of d.itens) receber(p, !primeira);
+        ultimaLinha = d.last; localStorage.setItem('painel_ultima_linha', String(ultimaLinha)); primeira = false;
+      } catch (e) { setStatus(false); }
+      buscando = false;
+    }
+    function receber(p, avisar) {
       if (!p || !p.id || pedidos.some(x => x.id === p.id)) return;
       p.impresso = false;
       pedidos.unshift(p); pedidos.sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
       salvar(); render();
-      const recente = Date.now() - new Date(p.criadoEm).getTime() < 5 * 60 * 1000;
-      if (recente) {
-        beep(); toast(`Novo abastecimento: ${p.placa} • Bico ${bicoLabel(p.bico)}`);
+      if (avisar) {
+        beep(); toast(`Novo abastecimento: ${p.placa}`);
         if (!selId) selecionar(p.id);
         if ($('auto').checked) { selecionar(p.id); setTimeout(imprimir, 400); }
       }
     }
-    setInterval(() => { if (es && es.readyState === 2) conectar(); }, 10000);
 
     function beep() {
       try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(); const g = a.createGain();
@@ -171,7 +176,7 @@
       $('lista').innerHTML = pedidos.length ? pedidos.map(p => `
         <div class="item ${p.id === selId ? 'sel' : ''}" onclick="selecionar('${p.id}')">
           <div class="top"><span class="placa">${esc(p.placa)}</span><span class="tag ${p.impresso ? 'ok' : 'pend'}">${p.impresso ? 'Impresso' : 'Pendente'}</span></div>
-          <div class="sub">Bico ${bicoLabel(p.bico)} • ${esc(p.combustivel)} • <b>${Number(p.litros).toFixed(2)} L</b>${p.arla ? ` • Arla ${Number(p.arla).toFixed(2)} L` : ''}</div>
+          <div class="sub">${p.bico ? `Bico ${bicoLabel(p.bico)} • ${esc(p.combustivel)} • <b>${Number(p.litros).toFixed(2)} L</b>` : ''}${p.arla ? ` • Arla ${Number(p.arla).toFixed(2)} L` : ''}${p.produtos && p.produtos.length ? ` • ${p.produtos.length} produto(s)` : ''}</div>
           <div class="sub">${p.empresa ? esc(p.empresa) + ' • ' : ''}${esc(p.frentista)} • ${hora(p.criadoEm)}</div>
         </div>`).join('') : '<p class="muted">Aguardando abastecimentos dos celulares...</p>';
     }
@@ -186,8 +191,9 @@
         ${p.empresa ? `<div>EMPRESA:</div><div><b>${esc(p.empresa)}</b>${p.empresaRef ? ' (' + esc(p.empresaRef) + ')' : ''}</div>` : ''}
         ${l('PLACA:', esc(p.placa))}
         ${p.km ? l('KM:', esc(p.km)) : ''}<hr>
-        ${l('BICO ' + bicoLabel(p.bico) + ' - ' + esc(p.combustivel), Number(p.litros).toFixed(2) + ' L')}
-        ${p.arla ? l('ARLA 32', Number(p.arla).toFixed(2) + ' L') : ''}<hr>
+        ${p.bico ? l('BICO ' + bicoLabel(p.bico) + ' - ' + esc(p.combustivel), Number(p.litros).toFixed(2) + ' L') : ''}
+        ${p.arla ? l('ARLA 32', Number(p.arla).toFixed(2) + ' L') : ''}
+        ${p.produtos && p.produtos.length ? '<hr><div><b>PRODUTOS</b></div>' + p.produtos.map(x => l(x.qtd + 'x ' + esc(x.nome), esc(x.cod))).join('') : ''}<hr>
         <br><div class="c">________________________________<br>Assinatura do Motorista</div>
         <div class="c" style="font-size:10px;margin-top:6px">${esc(p.id)}</div>`;
       $('btn-print').disabled = false; render();

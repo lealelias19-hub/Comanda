@@ -48,6 +48,10 @@
     #reader { border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
     .muted { color: #64748b; font-size: 13px; }
     .sent { font-size: 13px; padding: 7px 0; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; gap: 8px; }
+    .prod { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; font-weight: 600; }
+    .qty { display: flex; align-items: center; gap: 6px; }
+    .qty button { width: 34px; height: 34px; border-radius: 10px; border: 0; background: #e2e8f0; font-size: 18px; font-weight: 900; }
+    .qty b { min-width: 22px; text-align: center; }
     .pill { background: #fef3c7; color: #92400e; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; }
   </style>
 </head>
@@ -118,6 +122,13 @@
         </div>
       </div>
 
+      <div class="card">
+        <label>Produtos <span class="opt">(opcional)</span></label>
+        <input type="text" id="f-prod" placeholder="Buscar por nome, código ou código de barras" autocomplete="off" style="text-transform:uppercase;font-size:15px" oninput="buscarProduto()" />
+        <div id="sug-prod" class="sug"></div>
+        <div id="itens"></div>
+      </div>
+
       <button class="btn btn-main" id="btn-enviar" onclick="enviar()">Enviar para o caixa</button>
       <p id="fila-info" class="muted hidden" style="text-align:center"></p>
 
@@ -130,10 +141,12 @@
 
   <div id="toast"></div>
 
+  <script src="config.js"></script>
+  <script src="products.js"></script>
   <script src="common.js"></script>
   <script>
     const LS = { senha: 'cmd_senha', frentista: 'cmd_frentista', fila: 'cmd_fila', enviados: 'cmd_enviados' };
-    let KEY = null, TOPIC = null, CLIENTES = [];
+    let KEY = null, TOKEN = null, CLIENTES = [], itens = [];
     let bicosAtivos = [], bicoSel = null, empresaSel = null, scanner = null;
 
     function $(id) { return document.getElementById(id); }
@@ -166,7 +179,7 @@
     }
     async function abrir(senha) {
       const r = await unlock(senha);
-      KEY = r.key; TOPIC = r.topic; CLIENTES = r.clients;
+      KEY = r.key; TOKEN = r.token; CLIENTES = r.clients;
     }
     function trocarFrentista() {
       const nome = prompt('Nome do frentista:', localStorage.getItem(LS.frentista) || '');
@@ -229,15 +242,40 @@
     }
     document.addEventListener('click', e => { if (!e.target.closest('#sug') && e.target.id !== 'f-empresa') $('sug').style.display = 'none'; });
 
+    // ---------- Produtos ----------
+    function buscarProduto() {
+      const q = norm($('f-prod').value.trim()), sug = $('sug-prod');
+      if (q.length < 2) { sug.style.display = 'none'; return; }
+      const res = [];
+      for (let i = 0; i < PRODUTOS.length && res.length < 25; i++) {
+        const p = PRODUTOS[i];
+        if (norm(p[1]).includes(q) || p[0].includes(q) || (p[2] && p[2].includes(q))) res.push(i);
+      }
+      sug.innerHTML = res.length ? res.map(i => `<div onclick="addProduto(${i})">${esc(PRODUTOS[i][1])}<small>${esc(PRODUTOS[i][0])}</small></div>`).join('') : '<div class="muted">Nenhum produto encontrado.</div>';
+      sug.style.display = 'block';
+    }
+    function addProduto(i) {
+      const p = PRODUTOS[i], it = itens.find(x => x.cod === p[0]);
+      if (it) it.qtd++; else itens.push({ cod: p[0], nome: p[1], qtd: 1 });
+      $('f-prod').value = ''; $('sug-prod').style.display = 'none'; renderItens();
+    }
+    function qtdProduto(cod, d) {
+      const it = itens.find(x => x.cod === cod); if (!it) return;
+      it.qtd += d; if (it.qtd <= 0) itens = itens.filter(x => x.cod !== cod); renderItens();
+    }
+    function renderItens() {
+      $('itens').innerHTML = itens.map(it => `<div class="prod"><span>${esc(it.nome)}</span><span class="qty">
+        <button type="button" onclick="qtdProduto('${it.cod}',-1)">−</button><b>${it.qtd}</b><button type="button" onclick="qtdProduto('${it.cod}',1)">+</button></span></div>`).join('');
+    }
+    document.addEventListener('click', e => { if (!e.target.closest('#sug-prod') && e.target.id !== 'f-prod') $('sug-prod').style.display = 'none'; });
+
     // ---------- Envio ----------
     function fila() { try { return JSON.parse(localStorage.getItem(LS.fila)) || []; } catch (e) { return []; } }
     function setFila(f) { localStorage.setItem(LS.fila, JSON.stringify(f)); const el = $('fila-info');
       el.classList.toggle('hidden', !f.length); el.textContent = `⏳ ${f.length} aguardando internet para enviar...`; }
 
     async function postar(pedido) {
-      const body = await encryptJson(KEY, pedido);
-      const r = await fetch(`${NTFY}/${TOPIC}`, { method: 'POST', body });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      await enviarPedido(TOKEN, pedido);
     }
     async function enviarFila() {
       let f = fila();
@@ -251,17 +289,19 @@
       const placa = $('f-placa').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       const litros = parseFloat($('f-litros').value) || 0;
       const arla = $('f-arla').checked ? (parseFloat($('f-arla-l').value) || 0) : 0;
-      if (!bicoSel) return toast('Escolha o bico.', '#d97706');
       if (!placa) { $('f-placa').focus(); return toast('Informe a placa.', '#d97706'); }
-      if (litros <= 0) { $('f-litros').focus(); return toast('Informe os litros.', '#d97706'); }
+      if (!bicoSel && litros > 0) return toast('Escolha o bico.', '#d97706');
+      if (!litros && !arla && itens.length === 0) { $('f-litros').focus(); return toast('Informe os litros ou um produto.', '#d97706'); }
+      if (bicoSel && litros <= 0 && itens.length === 0) { $('f-litros').focus(); return toast('Informe os litros.', '#d97706'); }
       if ($('f-arla').checked && arla <= 0) return toast('Informe os litros de Arla.', '#d97706');
-      const b = bicoInfo(bicoSel);
+      const b = bicoSel ? bicoInfo(bicoSel) : null;
       const emp = $('f-empresa').value.trim().toUpperCase();
       const pedido = {
         id: 'AB-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
         criadoEm: new Date().toISOString(),
         frentista: localStorage.getItem(LS.frentista) || '',
-        bico: bicoSel, combustivel: b.fuel || b.name,
+        bico: litros > 0 ? bicoSel : '', combustivel: litros > 0 && b ? (b.fuel || b.name) : '',
+        produtos: itens.map(x => ({ cod: x.cod, nome: x.nome, qtd: x.qtd })),
         placa, litros, arla,
         empresa: emp, empresaRef: empresaSel && empresaSel[1] === emp ? empresaSel[0] : '',
         km: $('f-km').value.trim()
@@ -269,7 +309,7 @@
       $('btn-enviar').disabled = true;
       try {
         await postar(pedido);
-        toast(`Enviado! ${placa} • Bico ${bicoLabel(bicoSel)}`);
+        toast(`Enviado para o caixa! ${placa}`);
       } catch (e) {
         const f = fila(); f.push(pedido); setFila(f);
         toast('Sem internet: vai enviar assim que conectar.', '#d97706');
@@ -278,12 +318,13 @@
       const env = JSON.parse(localStorage.getItem(LS.enviados) || '[]'); env.unshift(pedido); localStorage.setItem(LS.enviados, JSON.stringify(env.slice(0, 5)));
       renderEnviados();
       ['f-placa', 'f-empresa', 'f-litros', 'f-km', 'f-arla-l'].forEach(id => $(id).value = '');
+      itens = []; renderItens();
       $('f-arla').checked = false; $('f-arla-l').disabled = true; empresaSel = null; bicoSel = bicosAtivos.length === 1 ? bicosAtivos[0] : null; renderBicos();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     function renderEnviados() {
       const env = JSON.parse(localStorage.getItem(LS.enviados) || '[]');
-      $('enviados').innerHTML = env.length ? env.map(p => `<div class="sent"><span><b>${esc(p.placa)}</b> • Bico ${bicoLabel(p.bico)} • ${p.litros} L</span><span class="pill">${new Date(p.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') : 'Nenhum ainda.';
+      $('enviados').innerHTML = env.length ? env.map(p => `<div class="sent"><span><b>${esc(p.placa)}</b>${p.bico ? ' • Bico ' + bicoLabel(p.bico) + ' • ' + p.litros + ' L' : ''}${p.produtos && p.produtos.length ? ' • ' + p.produtos.length + ' prod.' : ''}</span><span class="pill">${new Date(p.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') : 'Nenhum ainda.';
     }
 
     // ---------- Início ----------
@@ -297,6 +338,7 @@
       $('bico-manual').innerHTML += BICOS.map(b => `<option value="${b.ref}">Bico ${bicoLabel(b.ref)} - ${esc(b.fuel)}</option>`).join('');
       bicosAtivos = parseBicos(location.search);
       if (bicosAtivos.length === 1) bicoSel = bicosAtivos[0];
+      if (!API_URL) toast('Sistema ainda não configurado (falta a planilha).', '#dc2626');
       const senha = localStorage.getItem(LS.senha);
       if (senha && localStorage.getItem(LS.frentista)) {
         try { await abrir(senha); iniciarForm(); return; } catch (e) {}
