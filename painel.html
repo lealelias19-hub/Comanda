@@ -80,6 +80,8 @@
               <button class="btn btn-light" onclick="limparImpressos()">Limpar impressos</button>
             </span>
           </h2>
+          <input type="text" id="busca" placeholder="🔎 Buscar pela placa (ex: ABC1D23)" autocomplete="off" oninput="render()"
+            style="text-transform:uppercase;font-weight:700;letter-spacing:.06em" />
           <div id="lista"><p class="muted">Aguardando abastecimentos dos celulares...</p></div>
         </div>
         <div class="card">
@@ -175,7 +177,10 @@
       const pend = pedidos.filter(p => !p.impresso).length;
       $('badge').textContent = pend ? `(${pend})` : '';
       document.title = (pend ? `(${pend}) ` : '') + 'Painel do Caixa';
-      $('lista').innerHTML = pedidos.length ? pedidos.map(p => `
+      const q = ($('busca').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const vis = q ? pedidos.filter(p => String(p.placa).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(q)) : pedidos;
+      if (q && !vis.length) { $('lista').innerHTML = '<p class="muted">Nenhum abastecimento com essa placa.</p>'; return; }
+      $('lista').innerHTML = vis.length ? vis.map(p => `
         <div class="item ${p.id === selId ? 'sel' : ''}" onclick="selecionar('${p.id}')">
           <div class="top"><span class="placa">${esc(p.placa)}</span><span class="tag ${p.impresso ? 'ok' : 'pend'}">${p.impresso ? 'Impresso' : 'Pendente'}</span></div>
           <div class="sub">${p.bico ? `Bico ${bicoLabel(p.bico)} • ${esc(p.combustivel)} • <b>${Number(p.litros).toFixed(2)} L</b>` : ''}${p.arla ? ` • Arla ${Number(p.arla).toFixed(2)} L` : ''}${p.produtos && p.produtos.length ? ` • ${p.produtos.length} produto(s)` : ''}${p.valorTotal ? ` • <b>${reais(p.valorTotal)}</b>` : ''}</div>
