@@ -66,6 +66,11 @@
     .total { margin-top: 12px; background: #0f172a; color: #fff; border-radius: 12px; padding: 11px 14px; font-size: 14px; }
     .total .l { display: flex; justify-content: space-between; gap: 8px; }
     .total .t { font-size: 20px; font-weight: 900; color: #f59e0b; margin-top: 4px; }
+    .resumo-tot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .resumo-tot div { background: #f1f5f9; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #475569; font-weight: 700; }
+    .resumo-tot b { display: block; font-size: 17px; color: #0f172a; }
+    .pago { background: #dcfce7; color: #166534; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .aguarda { background: #fef3c7; color: #92400e; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; white-space: nowrap; }
     .pill { background: #fef3c7; color: #92400e; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; }
   </style>
 </head>
@@ -153,7 +158,9 @@
       <p id="fila-info" class="muted hidden" style="text-align:center"></p>
 
       <div class="card" style="margin-top:12px">
-        <label>Últimos enviados</label>
+        <label style="display:flex;justify-content:space-between;align-items:center">Meu resumo de hoje
+          <button type="button" onclick="atualizarResumo()" style="border:0;background:#e2e8f0;border-radius:8px;padding:5px 10px;font-weight:700;font-size:12px">↻ Atualizar</button></label>
+        <div id="resumo-tot" class="resumo-tot"></div>
         <div id="enviados" class="muted">Nenhum ainda.</div>
       </div>
     </section>
@@ -203,7 +210,7 @@
     }
     function trocarFrentista() {
       const nome = prompt('Nome do frentista:', localStorage.getItem(LS.frentista) || '');
-      if (nome && nome.trim()) { localStorage.setItem(LS.frentista, nome.trim().toUpperCase()); atualizarHeader(); }
+      if (nome && nome.trim()) { localStorage.setItem(LS.frentista, nome.trim().toUpperCase()); atualizarHeader(); atualizarResumo(); }
     }
     function atualizarHeader() { $('hdr-frentista').textContent = 'Frentista: ' + (localStorage.getItem(LS.frentista) || '-'); }
 
@@ -411,21 +418,37 @@
       }
       $('btn-enviar').disabled = false;
       const env = JSON.parse(localStorage.getItem(LS.enviados) || '[]'); env.unshift(pedido); localStorage.setItem(LS.enviados, JSON.stringify(env.slice(0, 5)));
-      renderEnviados();
+      renderEnviados(); setTimeout(atualizarResumo, 1500);
       ['f-empresa', 'f-litros', 'f-km', 'f-arla-l'].forEach(id => $(id).value = ''); limparPlaca(); $('total-box').classList.add('hidden');
       itens = []; renderItens();
       $('f-arla').checked = false; $('f-arla-l').disabled = true; empresaSel = null; bicoSel = bicosAtivos.length === 1 ? bicosAtivos[0] : null; renderBicos();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+    let resumoServidor = null;
+    async function atualizarResumo() {
+      try { resumoServidor = await buscarResumo(TOKEN, localStorage.getItem(LS.frentista) || ''); } catch (e) { if (String(e.message) === 'planilha-antiga') resumoServidor = null; }
+      renderEnviados();
+    }
     function renderEnviados() {
-      const env = JSON.parse(localStorage.getItem(LS.enviados) || '[]');
-      $('enviados').innerHTML = env.length ? env.map(p => `<div class="sent"><span><b>${esc(p.placa)}</b>${p.bico ? ' • Bico ' + bicoLabel(p.bico) + ' • ' + p.litros + ' L' : ''}${p.valorTotal ? ' • ' + reais(p.valorTotal) : ''}${p.produtos && p.produtos.length ? ' • ' + p.produtos.length + ' prod.' : ''}</span><span class="pill">${new Date(p.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') : 'Nenhum ainda.';
+      const local = JSON.parse(localStorage.getItem(LS.enviados) || '[]');
+      const hoje = new Date().toDateString();
+      let lista = resumoServidor ? resumoServidor.slice() : local.filter(p => new Date(p.criadoEm).toDateString() === hoje);
+      fila().forEach(p => { if (!lista.some(x => x.id === p.id)) lista.unshift(Object.assign({ naFila: true }, p)); });
+      if (!lista.length) { $('enviados').innerHTML = 'Nenhum abastecimento hoje.'; $('resumo-tot').innerHTML = ''; return; }
+      const pagos = lista.filter(p => p.pagoEm), litros = lista.reduce((a, p) => a + (Number(p.litros) || 0), 0);
+      const total = lista.reduce((a, p) => a + (Number(p.valorTotal) || 0), 0), totPago = pagos.reduce((a, p) => a + (Number(p.valorTotal) || 0), 0);
+      $('resumo-tot').innerHTML = `<div>Abastecimentos<b>${lista.length}</b></div><div>Litros<b>${litrosFmt(litros)}</b></div>
+        <div>Valor total<b>${reais(total)}</b></div><div>Pagos<b>${pagos.length} • ${reais(totPago)}</b></div>`;
+      $('enviados').innerHTML = lista.map(p => `<div class="sent"><span><b>${esc(p.placa)}</b>${p.bico ? ' • Bico ' + bicoLabel(p.bico) + ' • ' + p.litros + ' L' : ''}${p.valorTotal ? ' • ' + reais(p.valorTotal) : ''}
+          <br><small>${new Date(p.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${p.empresa ? ' • ' + esc(p.empresa) : ''}</small></span>
+        ${p.naFila ? '<span class="aguarda">📤 Enviando</span>' : p.pagoEm ? '<span class="pago">✅ PAGO</span>' : resumoServidor ? '<span class="aguarda">⏳ Aguardando</span>' : '<span class="pill">Enviado</span>'}</div>`).join('');
     }
 
     // ---------- Início ----------
     function iniciarForm() {
       atualizarHeader(); mostrar('form'); tipoPlacaInicial();
-      carregarPrecos().then(() => { renderBicos(); calcTotal(); }); renderBicos(); renderEnviados(); setFila(fila()); enviarFila();
+      carregarPrecos().then(() => { renderBicos(); calcTotal(); });
+      atualizarResumo(); clearInterval(window._resumoT); window._resumoT = setInterval(() => { if (!document.hidden) atualizarResumo(); }, 15000); renderBicos(); renderEnviados(); setFila(fila()); enviarFila();
     }
     window.addEventListener('online', enviarFila);
     setInterval(enviarFila, 15000);

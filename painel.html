@@ -147,13 +147,14 @@
         const d = await buscarPedidos(TOKEN, ultimaLinha);
         setStatus(true);
         for (const p of d.itens) receber(p, !primeira);
+        for (const p of pedidos.filter(x => x.marcarDepois)) { try { await marcarImpresso(TOKEN, p.id); delete p.marcarDepois; salvar(); } catch (e) {} }
         ultimaLinha = d.last; localStorage.setItem('painel_ultima_linha', String(ultimaLinha)); primeira = false;
       } catch (e) { setStatus(false); }
       buscando = false;
     }
     function receber(p, avisar) {
       if (!p || !p.id || pedidos.some(x => x.id === p.id)) return;
-      p.impresso = false;
+      p.impresso = !!p.impresso;
       pedidos.unshift(p); pedidos.sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
       salvar(); render();
       if (avisar) {
@@ -205,6 +206,7 @@
     function imprimir() {
       const p = pedidos.find(x => x.id === selId); if (!p) return;
       window.print(); p.impresso = true; salvar(); render();
+      marcarImpresso(TOKEN, p.id).catch(() => { p.marcarDepois = true; salvar(); });
     }
     function limparImpressos() { pedidos = pedidos.filter(p => !p.impresso); if (!pedidos.some(p => p.id === selId)) { selId = null; $('cupom').innerHTML = '<p class="c muted">Clique num abastecimento da fila.</p>'; $('btn-print').disabled = true; } salvar(); render(); }
 

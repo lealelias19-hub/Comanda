@@ -93,3 +93,16 @@ async function carregarPrecos() {
 }
 function reais(v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function litrosFmt(v) { return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' L'; }
+
+// ---------- Resumo / pago ----------
+async function buscarResumo(token, nome) {
+  const r = await fetch(`${API_URL}?token=${encodeURIComponent(token)}&resumo=${encodeURIComponent(nome)}`, { cache: 'no-store' });
+  const d = await r.json();
+  if (!d.ok) throw new Error(d.erro || 'falhou');
+  if (!Array.isArray(d.resumo)) throw new Error('planilha-antiga');
+  return d.resumo;
+}
+async function marcarImpresso(token, id) {
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ token, acao: 'impresso', id }) });
+  return r.json();
+}
