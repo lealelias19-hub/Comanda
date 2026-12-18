@@ -77,6 +77,14 @@
     .linha .lt .x { border: 0; background: #fee2e2; color: #b91c1c; border-radius: 8px; padding: 4px 10px; font-weight: 800; }
     .linha .row { align-items: center; }
     .linha .lb { font-weight: 800; font-size: 15px; }
+    .calc-out { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .calc-out .c { border-radius: 14px; padding: 12px; text-align: center; }
+    .calc-out .c small { display: block; font-size: 12px; font-weight: 800; letter-spacing: .04em; }
+    .calc-out .c b { display: block; font-size: 22px; font-weight: 900; margin-top: 4px; }
+    .calc-out .c span { display: block; font-size: 12px; margin-top: 2px; opacity: .8; }
+    .calc-out .pix { background: #dcfce7; color: #14532d; }
+    .calc-out .cartao { background: #dbeafe; color: #1e3a8a; }
+    .calc-out h3 { grid-column: 1 / -1; margin: 6px 0 -4px; font-size: 15px; }
     .pill { background: #fef3c7; color: #92400e; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; }
   </style>
 </head>
@@ -86,7 +94,10 @@
       <div style="font-weight:900;font-size:18px">Comanda <b>Posto</b></div>
       <small id="hdr-frentista">Abastecimento</small>
     </div>
-    <button id="btn-trocar" class="btn-light hidden" style="border:0;border-radius:10px;padding:8px 12px;font-weight:700" onclick="trocarFrentista()">Trocar</button>
+    <div style="display:flex;gap:6px">
+      <button id="btn-calc" class="btn-light hidden" style="border:0;border-radius:10px;padding:8px 12px;font-weight:800" onclick="abrirCalc()">🧮 Calculadora</button>
+      <button id="btn-trocar" class="btn-light hidden" style="border:0;border-radius:10px;padding:8px 12px;font-weight:700" onclick="trocarFrentista()">Trocar</button>
+    </div>
   </header>
 
   <main>
@@ -108,6 +119,22 @@
     </section>
 
     <!-- FORMULÁRIO -->
+    <section id="tela-calc" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <h2 style="margin:0;font-size:19px">🧮 Calculadora de Diesel</h2>
+          <button type="button" class="btn-light" style="border:0;border-radius:10px;padding:8px 12px;font-weight:700" onclick="fecharCalc()">✕ Fechar</button>
+        </div>
+        <div class="placa-tipo">
+          <button type="button" id="cm-L" class="on" onclick="modoCalc('L')">Por litros<small>quantos reais dá</small></button>
+          <button type="button" id="cm-R" onclick="modoCalc('R')">Por valor (R$)<small>quantos litros dá</small></button>
+        </div>
+        <input type="number" id="calc-in" step="0.01" min="0" inputmode="decimal" placeholder="Litros" oninput="calcular()" style="font-size:26px;text-align:center" />
+        <div id="calc-out" class="calc-out"></div>
+        <p class="muted" id="calc-precos"></p>
+      </div>
+    </section>
+
     <section id="tela-form" class="hidden">
       <div class="card">
         <label>Bico</label>
@@ -187,7 +214,9 @@
     function mostrar(tela) {
       $('tela-login').classList.toggle('hidden', tela !== 'login');
       $('tela-form').classList.toggle('hidden', tela !== 'form');
+      $('tela-calc').classList.toggle('hidden', tela !== 'calc');
       $('btn-trocar').classList.toggle('hidden', tela !== 'form');
+      $('btn-calc').classList.toggle('hidden', tela !== 'form');
     }
 
     // ---------- Login ----------
@@ -355,6 +384,25 @@
     function atualizarPlaca() { $('f-placa').value = placaCaixas().map(i => i.value).join(''); }
     function limparPlaca() { renderPlaca(''); }
     function tipoPlacaInicial() { ['M', 'A'].forEach(x => $('pt-' + x).classList.toggle('on', x === formatoPlaca)); renderPlaca(''); }
+
+    // ---------- Calculadora Pix / Cartão ----------
+    let modoCalculo = 'L';
+    function abrirCalc() { mostrar('calc'); calcular(); setTimeout(() => $('calc-in').focus(), 100); }
+    function fecharCalc() { mostrar('form'); }
+    function modoCalc(m) {
+      modoCalculo = m; ['L', 'R'].forEach(x => $('cm-' + x).classList.toggle('on', x === m));
+      $('calc-in').placeholder = m === 'L' ? 'Litros' : 'Valor em R$'; calcular(); $('calc-in').focus();
+    }
+    function calcular() {
+      const v = parseFloat($('calc-in').value) || 0, P = PRECOS;
+      const cel = (tipo, cls, nome) => {
+        const preco = (P[tipo] || {})[nome] || 0;
+        if (modoCalculo === 'L') return `<div class="c ${cls}"><small>${tipo === 'PIX' ? 'PIX' : 'CARTÃO crédito/débito'}</small><b>${reais(v * preco)}</b><span>${reais(preco)}/L</span></div>`;
+        return `<div class="c ${cls}"><small>${tipo === 'PIX' ? 'PIX' : 'CARTÃO crédito/débito'}</small><b>${preco ? litrosFmt(v / preco) : '-'}</b><span>${reais(preco)}/L</span></div>`;
+      };
+      $('calc-out').innerHTML = ['S10', 'S500'].map(n => `<h3>Diesel ${n}</h3>${cel('PIX', 'pix', n)}${cel('CARTAO', 'cartao', n)}`).join('');
+      $('calc-precos').textContent = v ? '' : (modoCalculo === 'L' ? 'Digite os litros para ver o valor.' : 'Digite o valor em reais para ver os litros.');
+    }
 
     // ---------- Valores ----------
     function calcValores() {

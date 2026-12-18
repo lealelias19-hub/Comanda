@@ -82,7 +82,7 @@ async function unlockKey(password) {
 
 // ---------- Preços por litro ----------
 // Para mudar o preço, edite o arquivo precos.json do site (o app busca de lá).
-const PRECOS_PADRAO = { S10: 8.23, S500: 8.13, ARLA: 3.38 };
+const PRECOS_PADRAO = { S10: 8.23, S500: 8.13, ARLA: 3.38, PIX: { S10: 6.50, S500: 6.20 }, CARTAO: { S10: 6.59, S500: 6.29 } };
 let PRECOS = Object.assign({}, PRECOS_PADRAO, JSON.parse(localStorage.getItem('cmd_precos') || '{}'));
 async function carregarPrecos() {
   try {
