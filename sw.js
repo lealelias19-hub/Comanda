@@ -1,5 +1,5 @@
 // Guarda o app para abrir mesmo com internet fraca (sempre tenta a versão nova primeiro)
-const CACHE = 'comanda-v3';
+const CACHE = 'comanda-v2';
 const FILES = ['./', 'index.html', 'config.js', 'products.js', 'common.js', 'clientes.enc.json', 'manifest.json', 'icon-192.png',
   'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).catch(() => {})); self.skipWaiting(); });

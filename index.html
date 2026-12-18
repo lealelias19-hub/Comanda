@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
   <title>Comanda - Abastecimento</title>
+  <meta name="robots" content="noindex" />
+  <meta name="description" content="Comanda interna de abastecimento do posto." />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -70,15 +72,15 @@
       <div class="card">
         <h2 style="margin:0 0 12px">Primeiro acesso</h2>
         <div class="mb">
-          <label>Senha do posto</label>
-          <input type="password" id="login-senha" autocomplete="off" placeholder="Senha que o gerente passou" />
+          <label>Código do posto</label>
+          <input type="text" id="login-senha" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Código que o gerente passou" />
         </div>
         <div class="mb">
           <label>Seu nome (frentista)</label>
           <input type="text" id="login-frentista" maxlength="40" placeholder="Ex: JOÃO" style="text-transform:uppercase" />
         </div>
         <button class="btn btn-main" id="btn-entrar" onclick="entrar()">Entrar</button>
-        <p class="muted">A senha só é pedida uma vez neste celular.</p>
+        <p class="muted">O código só é pedido uma vez neste celular.</p>
       </div>
     </section>
 
@@ -164,7 +166,7 @@
     async function entrar() {
       const senha = $('login-senha').value.trim();
       const nome = $('login-frentista').value.trim().toUpperCase();
-      if (!senha) return toast('Digite a senha do posto.', '#d97706');
+      if (!senha) return toast('Digite o código do posto.', '#d97706');
       if (!nome) return toast('Digite seu nome.', '#d97706');
       $('btn-entrar').disabled = true; $('btn-entrar').textContent = 'Conferindo...';
       try {
@@ -173,7 +175,7 @@
         localStorage.setItem(LS.frentista, nome);
         iniciarForm();
       } catch (e) {
-        toast('Senha errada ou sem internet.', '#dc2626');
+        toast('Código errado ou sem internet.', '#dc2626');
       }
       $('btn-entrar').disabled = false; $('btn-entrar').textContent = 'Entrar';
     }

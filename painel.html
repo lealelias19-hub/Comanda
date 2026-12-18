@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Painel do Caixa - Comanda</title>
+  <meta name="robots" content="noindex" />
   <link rel="icon" href="icon-192.png" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
@@ -65,9 +66,9 @@
   <main>
     <section id="tela-login" class="card login hidden">
       <h2>Entrar no painel</h2>
-      <input type="password" id="senha" placeholder="Senha do posto" onkeydown="if(event.key==='Enter')entrar()" />
+      <input type="text" id="senha" autocomplete="off" spellcheck="false" placeholder="Código do posto" onkeydown="if(event.key==='Enter')entrar()" />
       <button class="btn btn-main" style="width:100%" onclick="entrar()">Entrar</button>
-      <p class="muted">A senha fica salva neste computador.</p>
+      <p class="muted">O código fica salvo neste computador.</p>
     </section>
 
     <section id="tela-fila" class="hidden">
@@ -122,7 +123,7 @@
     async function entrar() {
       const s = $('senha').value.trim();
       try { await abrir(s); localStorage.setItem(LSK.senha, s); }
-      catch (e) { toast('Senha errada.', '#dc2626'); }
+      catch (e) { toast('Código errado.', '#dc2626'); }
     }
     async function abrir(s) {
       const r = await unlockKey(s);
