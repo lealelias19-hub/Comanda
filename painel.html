@@ -177,7 +177,7 @@
       $('lista').innerHTML = pedidos.length ? pedidos.map(p => `
         <div class="item ${p.id === selId ? 'sel' : ''}" onclick="selecionar('${p.id}')">
           <div class="top"><span class="placa">${esc(p.placa)}</span><span class="tag ${p.impresso ? 'ok' : 'pend'}">${p.impresso ? 'Impresso' : 'Pendente'}</span></div>
-          <div class="sub">${p.bico ? `Bico ${bicoLabel(p.bico)} • ${esc(p.combustivel)} • <b>${Number(p.litros).toFixed(2)} L</b>` : ''}${p.arla ? ` • Arla ${Number(p.arla).toFixed(2)} L` : ''}${p.produtos && p.produtos.length ? ` • ${p.produtos.length} produto(s)` : ''}</div>
+          <div class="sub">${p.bico ? `Bico ${bicoLabel(p.bico)} • ${esc(p.combustivel)} • <b>${Number(p.litros).toFixed(2)} L</b>` : ''}${p.arla ? ` • Arla ${Number(p.arla).toFixed(2)} L` : ''}${p.produtos && p.produtos.length ? ` • ${p.produtos.length} produto(s)` : ''}${p.valorTotal ? ` • <b>${reais(p.valorTotal)}</b>` : ''}</div>
           <div class="sub">${p.empresa ? esc(p.empresa) + ' • ' : ''}${esc(p.frentista)} • ${hora(p.criadoEm)}</div>
         </div>`).join('') : '<p class="muted">Aguardando abastecimentos dos celulares...</p>';
     }
@@ -192,8 +192,11 @@
         ${p.empresa ? `<div>EMPRESA:</div><div><b>${esc(p.empresa)}</b>${p.empresaRef ? ' (' + esc(p.empresaRef) + ')' : ''}</div>` : ''}
         ${l('PLACA:', esc(p.placa))}
         ${p.km ? l('KM:', esc(p.km)) : ''}<hr>
-        ${p.bico ? l('BICO ' + bicoLabel(p.bico) + ' - ' + esc(p.combustivel), Number(p.litros).toFixed(2) + ' L') : ''}
-        ${p.arla ? l('ARLA 32', Number(p.arla).toFixed(2) + ' L') : ''}
+        ${p.bico ? l('BICO ' + bicoLabel(p.bico) + ' - DIESEL ' + esc(p.combustivel), litrosFmt(p.litros)) : ''}
+        ${p.bico && p.precoLitro ? l('&nbsp;&nbsp;x ' + reais(p.precoLitro) + '/L', reais(p.valorCombustivel)) : ''}
+        ${p.arla ? l('ARLA 32', litrosFmt(p.arla)) : ''}
+        ${p.arla && p.precoArla ? l('&nbsp;&nbsp;x ' + reais(p.precoArla) + '/L', reais(p.valorArla)) : ''}
+        ${p.valorTotal ? '<hr>' + l('<b style="font-size:15px">TOTAL</b>', '<span style="font-size:15px">' + reais(p.valorTotal) + '</span>') : ''}
         ${p.produtos && p.produtos.length ? '<hr><div><b>PRODUTOS</b></div>' + p.produtos.map(x => l(x.qtd + 'x ' + esc(x.nome), esc(x.cod))).join('') : ''}<hr>
         <br><div class="c">________________________________<br>Assinatura do Motorista</div>
         <div class="c" style="font-size:10px;margin-top:6px">${esc(p.id)}</div>`;

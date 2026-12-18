@@ -63,6 +63,9 @@
     .placa-boxes input { width: 13%; max-width: 46px; padding: 10px 0 !important; text-align: center; font-size: 22px !important; font-weight: 900; text-transform: uppercase; }
     .placa-boxes input.num { background: #f8fafc; }
     .placa-boxes span { font-size: 22px; font-weight: 900; color: #94a3b8; }
+    .total { margin-top: 12px; background: #0f172a; color: #fff; border-radius: 12px; padding: 11px 14px; font-size: 14px; }
+    .total .l { display: flex; justify-content: space-between; gap: 8px; }
+    .total .t { font-size: 20px; font-weight: 900; color: #f59e0b; margin-top: 4px; }
     .pill { background: #fef3c7; color: #92400e; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800; }
   </style>
 </head>
@@ -125,7 +128,7 @@
         <div class="row mb">
           <div>
             <label>Litros</label>
-            <input type="number" id="f-litros" step="0.01" min="0" inputmode="decimal" placeholder="0,00" />
+            <input type="number" id="f-litros" step="0.01" min="0" inputmode="decimal" placeholder="0,00" oninput="calcTotal()" />
           </div>
           <div>
             <label>KM <span class="opt">(opcional)</span></label>
@@ -133,9 +136,10 @@
           </div>
         </div>
         <div class="row">
-          <label class="chk"><input type="checkbox" id="f-arla" onchange="document.getElementById('f-arla-l').disabled=!this.checked" /> Arla 32</label>
-          <input type="number" id="f-arla-l" step="0.01" min="0" inputmode="decimal" placeholder="Litros Arla" disabled />
+          <label class="chk"><input type="checkbox" id="f-arla" onchange="document.getElementById('f-arla-l').disabled=!this.checked; calcTotal()" /> Arla 32</label>
+          <input type="number" id="f-arla-l" step="0.01" min="0" inputmode="decimal" placeholder="Litros Arla" disabled oninput="calcTotal()" />
         </div>
+        <div id="total-box" class="total hidden"></div>
       </div>
 
       <div class="card">
@@ -213,14 +217,14 @@
       box.innerHTML = bicosAtivos.map(ref => {
         const b = bicoInfo(ref);
         return `<button type="button" class="bico ${bicoSel === ref ? 'on' : ''}" onclick="escolherBico('${ref}')">
-          <big>Bico ${bicoLabel(ref)}</big><span>${esc(b.fuel ? 'DIESEL ' + b.fuel : b.name)}</span></button>`;
+          <big>Bico ${bicoLabel(ref)}</big><span>${esc(b.fuel ? 'DIESEL ' + b.fuel : b.name)}${PRECOS[b.fuel] ? '<br>' + reais(PRECOS[b.fuel]) + '/L' : ''}</span></button>`;
       }).join('');
     }
     function abrirBicos(refs) {
       if (!refs.length) return toast('QR Code não é de bico.', '#d97706');
       bicosAtivos = refs; bicoSel = refs.length === 1 ? refs[0] : null; renderBicos();
     }
-    function escolherBico(ref) { bicoSel = ref; renderBicos(); const c = placaCaixas(); const v = c.find(x => !x.value); if (v) v.focus(); }
+    function escolherBico(ref) { bicoSel = ref; renderBicos(); calcTotal(); const c = placaCaixas(); const v = c.find(x => !x.value); if (v) v.focus(); }
     function bicoManual(ref) { if (ref) { abrirBicos([ref]); escolherBico(ref); } $('bico-manual').value = ''; }
 
     async function lerQr() {
@@ -310,6 +314,26 @@
     function limparPlaca() { renderPlaca(''); }
     function tipoPlacaInicial() { ['M', 'A'].forEach(x => $('pt-' + x).classList.toggle('on', x === formatoPlaca)); renderPlaca(''); }
 
+    // ---------- Valores ----------
+    function calcValores() {
+      const litros = parseFloat($('f-litros').value) || 0;
+      const arla = $('f-arla').checked ? (parseFloat($('f-arla-l').value) || 0) : 0;
+      const b = bicoSel ? bicoInfo(bicoSel) : null;
+      const precoLitro = b && PRECOS[b.fuel] ? PRECOS[b.fuel] : 0;
+      const valorCombustivel = Math.round(litros * precoLitro * 100) / 100;
+      const precoArla = PRECOS.ARLA || 0;
+      const valorArla = Math.round(arla * precoArla * 100) / 100;
+      return { litros, arla, fuel: b ? b.fuel : '', precoLitro, valorCombustivel, precoArla, valorArla, valorTotal: Math.round((valorCombustivel + valorArla) * 100) / 100 };
+    }
+    function calcTotal() {
+      const v = calcValores(), box = $('total-box');
+      if (!v.valorTotal) { box.classList.add('hidden'); return; }
+      box.innerHTML = (v.valorCombustivel ? `<div class="l"><span>${litrosFmt(v.litros)} × ${reais(v.precoLitro)} (${v.fuel})</span><b>${reais(v.valorCombustivel)}</b></div>` : '') +
+        (v.valorArla ? `<div class="l"><span>Arla ${litrosFmt(v.arla)} × ${reais(v.precoArla)}</span><b>${reais(v.valorArla)}</b></div>` : '') +
+        `<div class="l t"><span>TOTAL</span><span>${reais(v.valorTotal)}</span></div>`;
+      box.classList.remove('hidden');
+    }
+
     // ---------- Produtos ----------
     function buscarProduto() {
       const q = norm($('f-prod').value.trim()), sug = $('sug-prod');
@@ -363,6 +387,7 @@
       if (bicoSel && litros <= 0 && itens.length === 0) { $('f-litros').focus(); return toast('Informe os litros.', '#d97706'); }
       if ($('f-arla').checked && arla <= 0) return toast('Informe os litros de Arla.', '#d97706');
       const b = bicoSel ? bicoInfo(bicoSel) : null;
+      const vals = calcValores();
       const emp = $('f-empresa').value.trim().toUpperCase();
       const pedido = {
         id: 'AB-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
@@ -370,6 +395,8 @@
         frentista: localStorage.getItem(LS.frentista) || '',
         bico: litros > 0 ? bicoSel : '', combustivel: litros > 0 && b ? (b.fuel || b.name) : '',
         produtos: itens.map(x => ({ cod: x.cod, nome: x.nome, qtd: x.qtd })),
+        precoLitro: litros > 0 ? vals.precoLitro : 0, valorCombustivel: litros > 0 ? vals.valorCombustivel : 0,
+        precoArla: arla > 0 ? vals.precoArla : 0, valorArla: vals.valorArla, valorTotal: (litros > 0 ? vals.valorCombustivel : 0) + vals.valorArla,
         placa, litros, arla,
         empresa: emp, empresaRef: empresaSel && empresaSel[1] === emp ? empresaSel[0] : '',
         km: $('f-km').value.trim()
@@ -385,19 +412,20 @@
       $('btn-enviar').disabled = false;
       const env = JSON.parse(localStorage.getItem(LS.enviados) || '[]'); env.unshift(pedido); localStorage.setItem(LS.enviados, JSON.stringify(env.slice(0, 5)));
       renderEnviados();
-      ['f-empresa', 'f-litros', 'f-km', 'f-arla-l'].forEach(id => $(id).value = ''); limparPlaca();
+      ['f-empresa', 'f-litros', 'f-km', 'f-arla-l'].forEach(id => $(id).value = ''); limparPlaca(); $('total-box').classList.add('hidden');
       itens = []; renderItens();
       $('f-arla').checked = false; $('f-arla-l').disabled = true; empresaSel = null; bicoSel = bicosAtivos.length === 1 ? bicosAtivos[0] : null; renderBicos();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     function renderEnviados() {
       const env = JSON.parse(localStorage.getItem(LS.enviados) || '[]');
-      $('enviados').innerHTML = env.length ? env.map(p => `<div class="sent"><span><b>${esc(p.placa)}</b>${p.bico ? ' • Bico ' + bicoLabel(p.bico) + ' • ' + p.litros + ' L' : ''}${p.produtos && p.produtos.length ? ' • ' + p.produtos.length + ' prod.' : ''}</span><span class="pill">${new Date(p.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') : 'Nenhum ainda.';
+      $('enviados').innerHTML = env.length ? env.map(p => `<div class="sent"><span><b>${esc(p.placa)}</b>${p.bico ? ' • Bico ' + bicoLabel(p.bico) + ' • ' + p.litros + ' L' : ''}${p.valorTotal ? ' • ' + reais(p.valorTotal) : ''}${p.produtos && p.produtos.length ? ' • ' + p.produtos.length + ' prod.' : ''}</span><span class="pill">${new Date(p.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') : 'Nenhum ainda.';
     }
 
     // ---------- Início ----------
     function iniciarForm() {
-      atualizarHeader(); mostrar('form'); tipoPlacaInicial(); renderBicos(); renderEnviados(); setFila(fila()); enviarFila();
+      atualizarHeader(); mostrar('form'); tipoPlacaInicial();
+      carregarPrecos().then(() => { renderBicos(); calcTotal(); }); renderBicos(); renderEnviados(); setFila(fila()); enviarFila();
     }
     window.addEventListener('online', enviarFila);
     setInterval(enviarFila, 15000);

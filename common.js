@@ -79,3 +79,17 @@ async function unlockKey(password) {
   if (JSON.parse(new TextDecoder().decode(pt)) !== 'ok') throw new Error('senha');
   return { key, token: await tokenFor(password) };
 }
+
+// ---------- Preços por litro ----------
+// Para mudar o preço, edite o arquivo precos.json do site (o app busca de lá).
+const PRECOS_PADRAO = { S10: 8.23, S500: 8.13, ARLA: 3.38 };
+let PRECOS = Object.assign({}, PRECOS_PADRAO, JSON.parse(localStorage.getItem('cmd_precos') || '{}'));
+async function carregarPrecos() {
+  try {
+    const p = await fetch('https://lealelias19-hub.github.io/Comanda/precos.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json());
+    if (p && p.S10) { PRECOS = Object.assign({}, PRECOS_PADRAO, p); localStorage.setItem('cmd_precos', JSON.stringify(PRECOS)); }
+  } catch (e) {}
+  return PRECOS;
+}
+function reais(v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function litrosFmt(v) { return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' L'; }
